@@ -1,0 +1,55 @@
+<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Saves USB</title>
+<style>
+:root{--bg:#f4f3ef;--card:#fff;--tx:#1f1f1d;--mu:#6b6b66;--bd:#dcdad3;--ac:#2563c9;--ok:#e3f2e1;--okt:#1f5a1c;--wa:#fff1d6;--wat:#6b4a00;--er:#fde4e4;--ert:#7a1f1f;--nu:#efede7}
+@media(prefers-color-scheme:dark){:root{--bg:#1c1c1a;--card:#262624;--tx:#ececE8;--mu:#a3a39d;--bd:#3d3d3a;--ac:#6ea0ff;--ok:#1f3a1d;--okt:#a9dca5;--wa:#3d3115;--wat:#f0d28a;--er:#4a2020;--ert:#f2b5b5;--nu:#2f2f2c}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.5 system-ui,sans-serif;padding:16px}
+.w{max-width:520px;margin:0 auto}.c{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:16px}
+h1{font-size:18px;font-weight:500;margin:0}.hd{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;gap:8px}
+.b{font-size:12px;padding:3px 10px;border-radius:8px}.g{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px}
+.m{background:var(--nu);border-radius:8px;padding:8px 10px}.m small{display:block;font-size:12px;color:var(--mu)}.m b{font-size:20px;font-weight:500}
+button{font:inherit;padding:10px 12px;border-radius:8px;border:1px solid var(--bd);background:var(--card);color:var(--tx);cursor:pointer;flex:1}
+button:hover{border-color:var(--mu)}button.p{background:var(--ac);border-color:var(--ac);color:#fff}
+.r{display:flex;gap:8px;margin-bottom:12px}.li{display:flex;gap:8px;padding:8px 0;border-bottom:1px solid var(--bd);font-size:14px;align-items:center}
+.li span:last-child{margin-left:auto;color:var(--mu)}.s{font-size:12px;color:var(--mu);margin:8px 0 4px}
+.n{border-radius:8px;padding:8px 10px;font-size:13px;margin:10px 0}.bar{height:8px;background:var(--nu);border-radius:4px;overflow:hidden}.bar div{height:8px;width:0;background:var(--ac);transition:width .3s}
+.hide{display:none}
+</style></head><body><div class="w"><div class="c">
+<div class="hd"><h1>Saves USB</h1><span id="usb" class="b"></span></div>
+<div class="g"><div class="m"><small>Jeux avec saves</small><b id="games">-</b></div><div class="m"><small>Place libre sur la clé</small><b id="free">-</b></div></div>
+<div id="res" class="n hide" aria-live="polite"></div>
+<div id="busy" class="hide"><div id="btxt" style="margin-bottom:8px"></div><div class="bar"><div id="pb"></div></div></div>
+<div id="home"><div class="r"><button id="bsave" class="p">Sauvegarder tout</button><button id="bres">Restaurer</button></div>
+<div class="r"><button id="bundo" class="hide">Annuler la dernière restauration</button></div>
+<div class="s">Sauvegardes sur la clé</div><div id="list"></div></div>
+<div id="pick" class="hide"><div class="s">Choisis la sauvegarde à restaurer</div><div id="plist"></div>
+<div class="n" style="background:var(--wa);color:var(--wat)">Ferme le jeu avant de restaurer. Un instantané de tes saves actuelles est fait d'abord sur la clé : tu pourras annuler.</div>
+<div class="r"><button id="bgo" class="p">Restaurer cette sauvegarde</button><button id="bback">Retour</button></div></div>
+</div><div class="s" style="text-align:center">Copie brute : la restauration marche sur cette console et ce compte seulement.</div></div>
+<script>
+var H={'X-Saves':'1'},S=null,mode='home',sel=null;
+function $(i){return document.getElementById(i)}
+function fmt(n){var m=n.match(/^(\d{4}-\d\d-\d\d)_(\d\d)(\d\d)(\d\d)(_securite)?$/);return m?m[1]+' '+m[2]+':'+m[3]+':'+m[4]+(m[5]?' (sécurité)':''):n}
+function post(u){return fetch(u,{method:'POST',headers:H}).then(function(r){return r.json()})}
+function row(b,radio){var d=document.createElement('label');d.className='li';if(radio){var i=document.createElement('input');i.type='radio';i.name='r';i.value=b.name;i.onchange=function(){sel=b.name};if(sel===b.name)i.checked=true;d.appendChild(i)}
+var a=document.createElement('span');a.textContent=fmt(b.name);var c=document.createElement('span');c.textContent=b.games+' jeux';d.appendChild(a);d.appendChild(c);return d}
+function render(){if(!S)return;var u=$('usb');u.textContent=S.usb?'USB détectée':'Pas de clé USB';u.className='b';u.style.background=S.usb?'var(--ok)':'var(--er)';u.style.color=S.usb?'var(--okt)':'var(--ert)';
+$('games').textContent=S.games;$('free').textContent=S.usb?(S.free_mb>=1024?Math.round(S.free_mb/1024)+' Go':S.free_mb+' Mo'):'-';
+var busy=S.running;$('busy').className=busy?'':'hide';
+if(busy){var p=S.total?Math.min(100,Math.round(S.done*100/S.total)):0;var t={save:'Sauvegarde en cours',safety:'Instantané de sécurité',restore:'Restauration en cours',undo:'Annulation en cours'}[S.op]||'En cours';$('btxt').textContent=t+'... '+p+' %';$('pb').style.width=p+'%'}
+var r=$('res');if(S.finished&&!busy&&S.msg){r.className='n';r.textContent=S.msg;r.style.background=S.ok?'var(--ok)':'var(--er)';r.style.color=S.ok?'var(--okt)':'var(--ert)'}else{r.className='n hide'}
+$('home').className=(mode==='home'&&!busy)?'':'hide';$('pick').className=(mode==='pick'&&!busy)?'':'hide';
+var l=$('list');l.textContent='';var pl=$('plist');pl.textContent='';var hasSafe=false;
+S.backups.forEach(function(b){l.appendChild(row(b,false));pl.appendChild(row(b,true));if(/_securite$/.test(b.name))hasSafe=true});
+if(!S.backups.length){var e=document.createElement('div');e.className='li';e.textContent=S.usb?'Aucune sauvegarde pour le moment.':'Branche une clé USB exFAT.';l.appendChild(e)}
+$('bundo').className=hasSafe?'':'hide';$('bsave').disabled=!S.usb;$('bres').disabled=!S.usb||!S.backups.length}
+function poll(){fetch('/api/status',{cache:'no-store'}).then(function(r){return r.json()}).then(function(j){S=j;render()}).catch(function(){}).then(function(){setTimeout(poll,S&&S.running?600:2500)})}
+$('bsave').onclick=function(){post('/api/save').then(function(){mode='home';poll_now()})};
+$('bres').onclick=function(){mode='pick';sel=S.backups.length?S.backups[0].name:null;render()};
+$('bback').onclick=function(){mode='home';render()};
+$('bgo').onclick=function(){if(!sel)return;post('/api/restore?name='+encodeURIComponent(sel)).then(function(){mode='home';poll_now()})};
+$('bundo').onclick=function(){post('/api/undo').then(function(){poll_now()})};
+function poll_now(){fetch('/api/status',{cache:'no-store'}).then(function(r){return r.json()}).then(function(j){S=j;render()})}
+poll();
+</script></body></html>
